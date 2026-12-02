@@ -154,7 +154,7 @@
   </div>
   <div id="recentPick" class="hidden"></div>
   <div class="info" style="justify-content:center"><span id="dataInfo">판매점·재고 목록 불러오는 중...</span><a id="btnReload">새로고침</a></div>
-  <div class="ver">버전 20261202b</div>
+  <div class="ver">버전 20261202c</div>
 </div>
 
 <!-- 조사 화면 -->
@@ -206,10 +206,10 @@
 </div></div>
 <div class="toast" id="toast"></div>
 
-<script src="config.js?v=20261202b"></script>
-<script src="appwrite.js?v=20261202b"></script>
-<script src="stock.js?v=20261202b"></script>
-<script src="stats.js?v=20261202b"></script>
+<script src="config.js?v=20261202c"></script>
+<script src="appwrite.js?v=20261202c"></script>
+<script src="stock.js?v=20261202c"></script>
+<script src="stats.js?v=20261202c"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 const C = window.APP_CONFIG;
@@ -730,12 +730,40 @@ function grabBox() {
   ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
+// ---- 검은 라벨 바코드 보정 (갤럭시워치 SM-L715 등) ----
+// 어두운 라벨에 바코드가 인쇄돼 있으면 바코드 오른쪽 여백(quiet zone)까지 어두워서 인식기가 끝을 못 찾음
+// → 가로로 '바코드 막대보다 훨씬 긴 어두운 구간'(라벨 바탕)을 흰색으로 바꿔 여백을 만들어 줌
+function quietFix(img) {
+  const { width: w, height: h, data: d } = img, out = new ImageData(w, h), o = out.data;
+  const g = new Float32Array(w), cs = new Float64Array(w + 1), light = new Uint8Array(w), r = Math.max(16, w / 40 | 0);
+  for (let y = 0; y < h; y++) {
+    const off = y * w * 4;
+    for (let x = 0; x < w; x++) { const i = off + x * 4; g[x] = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114; cs[x + 1] = cs[x] + g[x]; }
+    for (let x = 0; x < w; x++) { const lo = Math.max(0, x - r), hi = Math.min(w, x + r); light[x] = g[x] > (cs[hi] - cs[lo]) / (hi - lo) - 5 ? 1 : 0; }
+    const runs = [];                                      // 어두운 구간 [시작, 길이]
+    for (let x = 0; x < w;) { if (!light[x]) { const s0 = x; while (x < w && !light[x]) x++; runs.push(s0, x - s0); } else x++; }
+    if (runs.length >= 16) {
+      const L = []; for (let i = 1; i < runs.length; i += 2) L.push(runs[i]); L.sort((a, b) => a - b);
+      const W = Math.max(6, 5 * L[L.length >> 1]);        // 막대 최대폭(4모듈)보다 넓은 어두운 구간 = 라벨 바탕
+      for (let i = 0; i < runs.length; i += 2) if (runs[i + 1] > W) light.fill(1, runs[i], runs[i] + runs[i + 1]);
+    }
+    for (let x = 0; x < w; x++) { const i = off + x * 4, v = light[x] ? 255 : 0; o[i] = o[i + 1] = o[i + 2] = v; o[i + 3] = 255; }
+  }
+  return out;
+}
+// 일반 인식 → 일련번호가 없으면 보정한 이미지로 한 번 더
+async function readSerials(img, tryFix = true) {
+  let found = serialsFrom(await readBarcodes(img, READ_OPTS));
+  if (!found.length && tryFix) found = serialsFrom(await readBarcodes(quietFix(img), READ_OPTS));
+  return found;
+}
+let fixTurn = false;
 async function loop(my) {
   if (!(await libReady)) return;
   while (scanning && my === camToken) {
     const img = grabBox();
     if (img) {
-      try { const res = await readBarcodes(img, READ_OPTS); if (my === camToken) addSerials(serialsFrom(res)); }
+      try { fixTurn = !fixTurn; const f = await readSerials(img, fixTurn); if (my === camToken) addSerials(f); }   // 보정은 2프레임에 1번 (폰 부담 줄이기)
       catch (e) { setStatus('인식 오류: ' + e.message); }
       if (scanning && my === camToken) setStatus(`스캔 중 · ${list.length}건`);
     }
@@ -753,7 +781,7 @@ $('file').onchange = async e => {
     const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
     const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
     const cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(bmp, 0, 0, c.width, c.height);
-    const n = addSerials(serialsFrom(await readBarcodes(cx.getImageData(0, 0, c.width, c.height), READ_OPTS)));
+    const n = addSerials(await readSerials(cx.getImageData(0, 0, c.width, c.height)));
     setStatus(n ? `사진에서 ${n}건 추가` : !$('chooser').classList.contains('hidden') ? '모델 선택 대기 중' : ($('dupMsg').classList.contains('off') ? '사진에서 새 일련번호를 찾지 못했습니다' : ''));
   } catch (err) { setStatus('사진 분석 실패: ' + err.message); }
   e.target.value = '';
