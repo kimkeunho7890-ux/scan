@@ -154,7 +154,7 @@
   </div>
   <div id="recentPick" class="hidden"></div>
   <div class="info" style="justify-content:center"><span id="dataInfo">판매점·재고 목록 불러오는 중...</span><a id="btnReload">새로고침</a></div>
-  <div class="ver">버전 20261202a</div>
+  <div class="ver">버전 20261202b</div>
 </div>
 
 <!-- 조사 화면 -->
@@ -206,10 +206,10 @@
 </div></div>
 <div class="toast" id="toast"></div>
 
-<script src="config.js?v=20261202a"></script>
-<script src="appwrite.js?v=20261202a"></script>
-<script src="stock.js?v=20261202a"></script>
-<script src="stats.js?v=20261202a"></script>
+<script src="config.js?v=20261202b"></script>
+<script src="appwrite.js?v=20261202b"></script>
+<script src="stock.js?v=20261202b"></script>
+<script src="stats.js?v=20261202b"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 const C = window.APP_CONFIG;
@@ -450,8 +450,8 @@ function serialsFrom(results) {
   const out = [];
   for (const b of results) {
     if (!b.isValid || !b.text) continue;
-    // 갤럭시워치 등 일부 박스 바코드는 끝에 '+'가 붙어 나옴 (예: SML345AE1172144+) → 앞뒤 +, * 기호 제거
-    const t = b.text.trim().replace(/^[+*]+|[+*]+$/g, '');
+    // 삼성 박스 바코드는 끝에 검증용 기호가 붙어 나오기도 함 (예: SML345AE1172144+ / SMS942EW1229328.) → 앞뒤 기호 제거
+    const t = b.text.trim().replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
     const ap = t.match(/boxinfo\.apple\.com\/.*?\/21\/([A-Z0-9]+)/i);              // 아이폰 박스 QR
     if (ap) { out.push({ serial: ap[1].toUpperCase(), raw: ap[1].toUpperCase(), cands: [ap[1]] }); continue; }
     if (/^\d+$/.test(t) || /^89\d{30}$/.test(t)) continue;                          // IMEI·EID·EAN 제외
