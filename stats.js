@@ -32,7 +32,7 @@
         if (seen.has(k)) { dup++; continue; }
         seen.add(k);
         out.push({ pcode: d.pcode, staff: d.pcode === '영업사원' ? d.store : '', store: d.pcode === '영업사원' ? `${d.store} (영업사원)` : d.store,
-                   model: x.m || '', serial: x.s || '', serialRaw: x.r || x.s || '', matched: !!x.k, at: d.$createdAt, docId: d.$id });
+                   model: x.m || '', serial: x.s || '', serialRaw: x.r || x.s || '', matched: !!x.k, at: d.$createdAt, docId: d.$id, manual: !!x.h, by: x.by || '', memo: x.memo || '' });
       }
     }
     return { entries: out, dup };
