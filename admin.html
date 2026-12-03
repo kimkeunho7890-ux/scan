@@ -292,10 +292,10 @@
   </div>
 </main>
 
-<script src="config.js?v=20261202d"></script>
-<script src="appwrite.js?v=20261202d"></script>
-<script src="stock.js?v=20261202d"></script>
-<script src="stats.js?v=20261202d"></script>
+<script src="config.js?v=20261203a"></script>
+<script src="appwrite.js?v=20261203a"></script>
+<script src="stock.js?v=20261203a"></script>
+<script src="stats.js?v=20261203a"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -501,10 +501,10 @@ function drawSurveys(idx) {
     $('svHead').innerHTML = '<tr><th style="width:44px">No</th><th>입력자</th><th>모델명</th><th>일련번호</th><th>입력시각</th><th style="width:30px"></th></tr>';
     const rows = entries.filter(e => (!svDocF || e.docId === svDocF) && hitQ(e.store, e.model, e.serial));
     $('svBody').innerHTML = rows.length
-      ? rows.slice(0, MAX).map((e, i) => `<tr><td class="n">${i + 1}</td><td>${esc(e.store)}${e.manual ? '<span class="tag y" title="' + esc((e.by || '') + (e.memo ? ' · ' + e.memo : '')) + '">수기</span>' : ''}</td><td${e.matched ? '' : ' class="warn"'}>${esc(modelLabel(e))}</td><td class="mono">${esc(e.serial)}</td><td style="font-size:12px;color:var(--sub)">${esc(fmt(e.at))}</td><td><button class="x" data-s="${esc(e.serial)}" title="이 단말 입력 삭제">×</button></td></tr>`).join('')
+      ? rows.slice(0, MAX).map((e, i) => `<tr><td class="n">${i + 1}</td><td>${esc(e.store)}${e.manual ? '<span class="tag y" title="' + esc((e.by || '') + (e.memo ? ' · ' + e.memo : '')) + '">수기</span>' : ''}</td><td${e.matched ? '' : ' class="warn"'}>${esc(modelLabel(e))}</td><td class="mono">${esc(e.serial)}</td><td style="font-size:12px;color:var(--sub)">${esc(fmt(e.at))}</td><td><button class="x" data-i="${i}" title="이 단말 입력 삭제">×</button></td></tr>`).join('')
         + (rows.length > MAX ? empty(6, `… ${MAX}건까지만 표시 (검색으로 좁히거나 [입력건 다운로드])`) : '')
       : empty(6, svQ || svDocF ? '조건에 맞는 입력이 없습니다' : '입력된 내역이 없습니다');
-    $('svBody').querySelectorAll('.x').forEach(b => b.onclick = () => delSerial(b.dataset.s));
+    $('svBody').querySelectorAll('.x').forEach(b => b.onclick = () => { const e = rows[+b.dataset.i]; delSerial(e.serial, e.m0); });
   } else {
     $('svHead').innerHTML = '<tr><th style="width:44px">No</th><th>입력시각</th><th>입력자</th><th class="n">건수</th><th class="n">재고 미등록</th><th style="width:96px"></th></tr>';
     const docs = svDocs.map(d => ({ d, ...docInfo(d) })).filter(x => hitQ(x.who, ...x.its.map(i => i.s), ...x.its.map(i => i.m || '')));
@@ -522,16 +522,17 @@ const svSearch = () => { const v = $('svQ').value.trim(); if (v && v.length < 2)
 $('btnSvQ').onclick = svSearch;
 $('svQ').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); svSearch(); } });
 $('btnSvQx').onclick = () => { svQ = ''; svDocF = null; $('svQ').value = ''; drawSurveys(); };
-// 건별 삭제: 그 일련번호를 모든 전송에서 지움 (전송이 비면 전송 자체 삭제)
-async function delSerial(serial) {
-  const k = Stock.norm(serial);
-  const hit = svDocs.map(d => ({ d, ...docInfo(d) })).filter(x => x.its.some(i => Stock.norm(i.s) === k));
+// 건별 삭제: 그 일련번호+모델 입력을 모든 전송에서 지움 (전송이 비면 전송 자체 삭제). 같은 번호의 다른 모델은 그대로
+async function delSerial(serial, m0) {
+  const k = Stock.norm(serial), mk = Stock.norm(m0 || '');
+  const same = i => Stock.norm(i.s) === k && Stock.norm(i.m || '') === mk;
+  const hit = svDocs.map(d => ({ d, ...docInfo(d) })).filter(x => x.its.some(same));
   if (!hit.length) return;
-  if (!confirm(`${serial} 입력을 삭제할까요?` + (hit.length > 1 ? `\n(같은 일련번호가 ${hit.length}번 전송돼 있어 모두 지웁니다)` : '') + '\n삭제하면 미완료로 돌아갑니다.')) return;
+  if (!confirm(`${m0 ? m0 + ' ' : ''}${serial} 입력을 삭제할까요?` + (hit.length > 1 ? `\n(같은 단말이 ${hit.length}번 전송돼 있어 모두 지웁니다)` : '') + '\n삭제하면 미완료로 돌아갑니다.')) return;
   $('svMsg').textContent = '삭제 중...';
   try {
     for (const x of hit) {
-      const rest = x.its.filter(i => Stock.norm(i.s) !== k);
+      const rest = x.its.filter(i => !same(i));
       if (rest.length) await AW.updateDoc(C.databaseId, C.surveyCollectionId, x.d.$id, { items: JSON.stringify(rest), count: rest.length });
       else await AW.deleteDoc(C.databaseId, C.surveyCollectionId, x.d.$id);
     }
