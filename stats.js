@@ -22,17 +22,18 @@
   const key = (m, s) => N(m) + '|' + canon(s);
   const storeId = r => r.posCode || r.nick;
 
-  // 조사 전송 문서 → 입력 목록 (같은 일련번호는 마지막 입력만)
+  // 조사 전송 문서 → 입력 목록 (같은 일련번호+모델은 마지막 입력만)
   function entriesFromDocs(docs) {   // docs: 최신순
     const out = [], seen = new Set(); let dup = 0;
     for (const d of docs) {
       let its = []; try { its = JSON.parse(d.items || '[]'); } catch (e) {}
       for (const x of its) {
-        const k = N(x.s); if (!k) continue;
+        // 같은 일련번호라도 모델이 다르면 다른 단말 → 일련번호+모델로 중복 판단
+        const k = N(x.s) + '|' + N(x.m || ''); if (!N(x.s)) continue;
         if (seen.has(k)) { dup++; continue; }
         seen.add(k);
         out.push({ pcode: d.pcode, staff: d.pcode === '영업사원' ? d.store : '', store: d.pcode === '영업사원' ? `${d.store} (영업사원)` : d.store,
-                   model: x.m || '', serial: x.s || '', serialRaw: x.r || x.s || '', matched: !!x.k, at: d.$createdAt, docId: d.$id, manual: !!x.h, by: x.by || '', memo: x.memo || '' });
+                   model: x.m || '', serial: x.s || '', serialRaw: x.r || x.s || '', matched: !!x.k, at: d.$createdAt, docId: d.$id, m0: x.m || '', manual: !!x.h, by: x.by || '', memo: x.memo || '' });
       }
     }
     return { entries: out, dup };
